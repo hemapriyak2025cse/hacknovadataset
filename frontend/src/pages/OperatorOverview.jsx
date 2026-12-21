@@ -332,9 +332,6 @@ export default function OperatorOverview() {
       {/* ── KPI Cards ── */}
       <KpiSection />
 
-      {/* ── Predicted Service Risk ── */}
-      <PredictedServiceRisk />
-
       {/* ── Row 1: Predicted Risk + What Should We Do ── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
