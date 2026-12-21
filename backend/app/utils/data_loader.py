@@ -12,9 +12,11 @@ ROOT = Path(__file__).resolve().parents[3]  # data-transport-weather/
 GTFS_DIR = ROOT / "chennai-unified-gtfs"
 
 routes_df = pd.read_csv(GTFS_DIR / "routes.txt", on_bad_lines="skip")
-trips_df = pd.read_csv(GTFS_DIR / "trips.txt", on_bad_lines="skip")
-stop_times_df = pd.read_csv(GTFS_DIR / "stop_times.txt", on_bad_lines="skip", low_memory=False)
 stops_df = pd.read_csv(GTFS_DIR / "stops.txt", on_bad_lines="skip")
+# Note: stop_times.txt (44.9 MB) and trips.txt are not used at runtime, so we skip
+# loading them at startup to keep API boot time fast (<1s).
+trips_df = pd.DataFrame()
+stop_times_df = pd.DataFrame()
 
 # ── Synthetic route-stop mapping (R01-R05) ────────────────────────────────────
 DATASETS_DIR = ROOT / "Datasets"

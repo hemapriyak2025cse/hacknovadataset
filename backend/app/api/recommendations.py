@@ -59,7 +59,7 @@ def recommendation(bus_id: str, date: str = "2026-09-10"):
     )
 
     weather = get_weather_for_hour(9)
-    ripple = compute_ripple_impact(bus_id, seq, date)
+    ripple = compute_ripple_impact(bus_id, seq, date, traffic_delay_min=traffic_delay)
 
     best_option = ripple.get("recommended_option")
     recommended_bus = best_option["bus_id"] if best_option else None
@@ -90,6 +90,8 @@ def recommendation(bus_id: str, date: str = "2026-09-10"):
         "traffic": traffic_info,
         "candidate_buses": ripple.get("intervention_options", []),
         "intervention_options": ripple.get("intervention_options", []),
+        "recommended_option": best_option,
+        "delay_before_min": ripple.get("delay_before_min", 0),
         "recommended_action": recommended_action,
         "recommended_bus": recommended_bus,
         "expected_benefit": (

@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 load_dotenv()
 
 from app.db.database import init_db
-from app.api import buses, routes, traffic, risk, recommendations, ml_risk, auth, admin, operations
+from app.api import buses, routes, traffic, risk, recommendations, ml_risk, auth, admin, operations, analytics
 
 init_db()
 
@@ -28,6 +28,7 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
 app.include_router(operations.router, prefix="/api")
+app.include_router(analytics.router, prefix="/api")
 app.include_router(buses.router, prefix="/api")
 app.include_router(routes.router, prefix="/api")
 app.include_router(traffic.router, prefix="/api")

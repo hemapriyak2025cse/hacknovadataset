@@ -160,3 +160,57 @@ def ml_predict(req: MLPredictRequest, user: dict = Depends(ml_authorized)):
         ticket_count=req.ticket_count,
         speed_kmph=req.speed_kmph,
     )
+
+
+@router.get("/suite/status")
+def ml_suite_status(user: dict = Depends(ml_authorized)):
+    """Return honest evaluation metrics for the XGBoost + Isolation Forest suite."""
+    from app.ml.suite import get_suite
+    bundle = get_suite()
+    return {
+        "status": "loaded",
+        "models": ["XGBRegressor (Delay)", "XGBRegressor (Crowding)", "XGBClassifier (Disruption)", "IsolationForest (Anomaly)"],
+        "features": bundle["features"],
+        "metrics": bundle["metrics"],
+    }
+
+
+@router.get("/suite/predict/{bus_id}")
+def ml_suite_predict(bus_id: str, date: str = "2026-09-10", hour: int = 9, user: dict = Depends(ml_authorized)):
+    """Run all 4 models (delay, crowding, disruption, anomaly) for a bus."""
+    from app.ml.suite import predict_suite
+    from app.services.weather_service import get_weather_for_hour
+
+    bus = get_bus(bus_id)
+    if not bus:
+        raise HTTPException(404, f"Bus {bus_id} not found")
+
+    route_id = bus["route_id"]
+    nearest = find_nearest_stop(bus["latitude"], bus["longitude"], route_id)
+    seq = nearest["stop_sequence"] if nearest else 1
+    pax_data = get_affected_passengers(bus_id, route_id, seq, date)
+    w = get_weather_for_hour(hour)
+    try:
+        dow = datetime.strptime(date, "%Y-%m-%d").weekday()
+    except ValueError:
+        dow = 2
+
+    preds = predict_suite(
+        route_id=route_id,
+        speed_kmph=bus["speed_kmph"],
+        hour=hour,
+        day_of_week=dow,
+        ticket_count=max(1, pax_data.get("affected_ticket_count", 5)),
+        temperature_c=w["temperature_c"],
+        precipitation_mm=w["precipitation_mm"],
+        wind_speed_kmh=w["wind_speed_kmh"],
+    )
+    return {
+        "bus_id": bus_id,
+        "route_id": route_id,
+        "current_stop": nearest["stop_name"] if nearest else None,
+        "speed_kmph": bus["speed_kmph"],
+        "affected_passengers": pax_data["affected_passenger_count"],
+        "weather": w,
+        **preds,
+    }

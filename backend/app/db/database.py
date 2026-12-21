@@ -257,3 +257,76 @@ def _seed_defaults(conn: sqlite3.Connection) -> None:
             "INSERT OR IGNORE INTO system_settings (key, value, description, updated_at) VALUES (?,?,?,?)",
             (k, v, desc, now),
         )
+
+    # Seed realistic initial operational sample records only when tables are empty
+    inc_count = conn.execute("SELECT COUNT(*) FROM incidents").fetchone()[0]
+    if inc_count == 0:
+        operator_row = conn.execute("SELECT id FROM users WHERE email = 'operator@rippleguard.local'").fetchone()
+        dispatcher_row = conn.execute("SELECT id FROM users WHERE email = 'dispatcher@rippleguard.local'").fetchone()
+        op_id = operator_row["id"] if operator_row else None
+        disp_id = dispatcher_row["id"] if dispatcher_row else None
+
+        seed_incidents = [
+            ("B103", "R01", "Saidapet", "CRITICAL", "STOPPED_BUS", "Bus B103 nearly stationary near Saidapet", "Speed dropped to 5 km/h during peak corridor demand on R01.", 18.0, 42, "OPEN", op_id),
+            ("B301", "R03", "Guindy", "HIGH", "DELAY", "Bus B301 experiencing heavy delay near Guindy", "Speed 8 km/h approaching Guindy junction; downstream Velachery & OMR stops impacted.", 14.0, 35, "OPEN", op_id),
+            ("B403", "R04", "Saidapet", "HIGH", "STOPPED_BUS", "Bus B403 stopped near Saidapet", "Speed dropped to 6 km/h on Tambaram–CMBT connector.", 16.0, 29, "DISPATCHED", disp_id),
+            ("B502", "R05", "Koyambedu", "MEDIUM", "CONGESTION", "Slow traffic near Koyambedu on R05", "Speed 11 km/h with moderate passenger boarding demand.", 9.0, 18, "OPEN", op_id),
+        ]
+        for bid, rid, stop, sev, itype, title, desc, dmin, pax, st, rep in seed_incidents:
+            conn.execute(
+                """
+                INSERT INTO incidents (bus_id, route_id, stop_name, severity, incident_type, title, description,
+                                       expected_delay_min, affected_passengers, status, reported_by_user_id, created_at, updated_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (bid, rid, stop, sev, itype, title, desc, dmin, pax, st, rep, now, now),
+            )
+
+        b403_inc = conn.execute("SELECT id FROM incidents WHERE bus_id = 'B403' LIMIT 1").fetchone()
+        if b403_inc:
+            cur_int = conn.execute(
+                """
+                INSERT INTO interventions (incident_id, bus_id, route_id, option_label, recommended_bus_id,
+                                           action_summary, reason, delay_before_min, delay_after_min,
+                                           pax_before, pax_after, downstream_impact, decision, decided_by_user_id, created_at, updated_at)
+                VALUES (?, 'B403', 'R04', 'Option A', 'B202',
+                        'Deploy standby Bus B202 to cover R04 downstream stops from Saidapet',
+                        'Reduces expected delay from 16 min to 6 min with minimal impact on R02.',
+                        16.0, 6.0, 29, 9, 'R04: Delay reduced · R02: Remains normal', 'APPROVED', ?, ?, ?)
+                """,
+                (b403_inc["id"], op_id, now, now),
+            )
+            int_id = cur_int.lastrowid
+            cur_disp = conn.execute(
+                """
+                INSERT INTO dispatch_instructions (intervention_id, incident_id, assigned_bus_id, target_bus_id,
+                                                   route_id, driver_user_id, instruction, status, created_by_user_id, created_at, updated_at)
+                VALUES (?, ?, 'B202', 'B403', 'R04', ?,
+                        'Proceed to Saidapet to cover R04 southbound/westbound stops.', 'ASSIGNED', ?, ?, ?)
+                """,
+                (int_id, b403_inc["id"], driver_id, disp_id, now, now),
+            )
+            disp_inst_id = cur_disp.lastrowid
+            conn.execute(
+                "INSERT INTO communications (dispatch_id, sender_user_id, sender_role, sender_name, recipient_role, message, created_at) VALUES (?,?,?,?,?,?,?)",
+                (disp_inst_id, op_id, "operator", "Karthik Subramanian", "dispatcher", "Approved deploying standby Bus B202 to cover R04 near Saidapet.", now),
+            )
+            conn.execute(
+                "INSERT INTO communications (dispatch_id, sender_user_id, sender_role, sender_name, recipient_role, message, created_at) VALUES (?,?,?,?,?,?,?)",
+                (disp_inst_id, disp_id, "dispatcher", "Meena Krishnan", "driver", "Assigned to B202 relief run on R04 starting from Saidapet.", now),
+            )
+
+        # Passenger-safe alerts (no internal ML telemetry)
+        conn.execute(
+            """
+            INSERT INTO passenger_alerts (route_id, stop_name, severity, headline, message, expected_delay_min, alternative_route, status, created_at, updated_at)
+            VALUES
+              ('R01', 'Saidapet', 'WARNING', 'Delay expected on R01 near Saidapet',
+               'A bus on R01 is moving slowly near Saidapet. Expected additional delay: about 18 minutes. Consider R04 as an alternative between Saidapet and T Nagar.',
+               18, 'R04', 'ACTIVE', ?, ?),
+              ('R03', 'Guindy', 'ADVISORY', 'Minor slowdown on R03 near Guindy',
+               'Traffic congestion near Guindy may add about 14 minutes to R03 trips toward Velachery and OMR.',
+               14, 'R05', 'ACTIVE', ?, ?)
+            """,
+            (now, now, now, now),
+        )
