@@ -1,51 +1,70 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
-import OperatorSidebar from './components/OperatorSidebar'
-import OperatorHeader from './components/OperatorHeader'
+import { AuthProvider, roleHomePath, useAuth } from './context/AuthContext'
+import ProtectedRoute from './components/ProtectedRoute'
+import AppShell from './components/AppShell'
+import LoginPage from './pages/LoginPage'
 import OperatorOverview from './pages/OperatorOverview'
+import LiveBusNetwork from './pages/LiveBusNetwork'
+import PredictedRisks from './pages/PredictedRisks'
 import WhatShouldWeDo from './pages/WhatShouldWeDo'
+import AIRecommendations from './pages/AIRecommendations'
+import PassengersAffected from './pages/PassengersAffected'
+import DispatchPage from './pages/DispatchPage'
+import RoutesPage from './pages/RoutesPage'
+import TrafficDelays from './pages/TrafficDelays'
+import AnalyticsPage from './pages/AnalyticsPage'
+import SettingsPage from './pages/SettingsPage'
+import DriverDashboard from './pages/DriverDashboard'
+import PassengerDashboard from './pages/PassengerDashboard'
 
-function Placeholder({ title }) {
-  return (
-    <div className="flex flex-col items-center justify-center h-64 gap-3">
-      <div className="w-10 h-10 rounded-xl bg-charcoal-100 flex items-center justify-center">
-        <span className="text-charcoal-300 text-lg">—</span>
-      </div>
-      <p className="text-[13px] font-semibold text-charcoal-400">{title}</p>
-      <span className="text-[10px] uppercase tracking-widest text-charcoal-300 font-bold">Coming soon</span>
-    </div>
-  )
+function HomeRedirect() {
+  const { user, loading } = useAuth()
+  if (loading) return null
+  if (!user) return <Navigate to="/login" replace />
+  return <Navigate to={roleHomePath(user.role)} replace />
 }
 
-function Layout({ children }) {
+function OperatorRoute({ title, allowed = ['admin', 'operator'], children }) {
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: '#F5F2EE' }}>
-      <OperatorSidebar />
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-        <OperatorHeader />
-        <main className="flex-1 overflow-y-auto px-6 py-5">
-          {children}
-        </main>
-      </div>
-    </div>
+    <ProtectedRoute allowedRoles={allowed}>
+      <AppShell title={title}>{children}</AppShell>
+    </ProtectedRoute>
   )
 }
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/"                    element={<Navigate to="/operator" replace />} />
-      <Route path="/operator"            element={<Layout><OperatorOverview /></Layout>} />
-      <Route path="/operator/solutions"  element={<Layout><WhatShouldWeDo /></Layout>} />
-      <Route path="/operator/live"       element={<Layout><Placeholder title="Live Bus Network" /></Layout>} />
-      <Route path="/operator/risks"      element={<Layout><Placeholder title="Predicted Risks" /></Layout>} />
-      <Route path="/operator/recommend"  element={<Layout><Placeholder title="AI Recommendations" /></Layout>} />
-      <Route path="/operator/passengers" element={<Layout><Placeholder title="Passengers Affected" /></Layout>} />
-      <Route path="/operator/dispatch"   element={<Layout><Placeholder title="Dispatch & Communications" /></Layout>} />
-      <Route path="/operator/routes"     element={<Layout><Placeholder title="Routes" /></Layout>} />
-      <Route path="/operator/traffic"    element={<Layout><Placeholder title="Traffic & Delays" /></Layout>} />
-      <Route path="/operator/analytics"  element={<Layout><Placeholder title="Analytics" /></Layout>} />
-      <Route path="/operator/settings"   element={<Layout><Placeholder title="Settings" /></Layout>} />
-      <Route path="*"                    element={<Navigate to="/operator" replace />} />
-    </Routes>
+    <AuthProvider>
+      <Routes>
+        <Route path="/" element={<HomeRedirect />} />
+        <Route path="/login" element={<LoginPage />} />
+
+        {/* Operator & Admin routes */}
+        <Route path="/operator" element={<OperatorRoute title="Network Overview"><OperatorOverview /></OperatorRoute>} />
+        <Route path="/operator/live" element={<OperatorRoute title="Live Bus Network"><LiveBusNetwork /></OperatorRoute>} />
+        <Route path="/operator/risks" element={<OperatorRoute title="Problems Predicted"><PredictedRisks /></OperatorRoute>} />
+        <Route path="/operator/solutions" element={<OperatorRoute title="Compare Possible Solutions"><WhatShouldWeDo /></OperatorRoute>} />
+        <Route path="/operator/recommend" element={<OperatorRoute title="AI Recommendations"><AIRecommendations /></OperatorRoute>} />
+        <Route path="/operator/passengers" element={<OperatorRoute title="Passengers Impacted"><PassengersAffected /></OperatorRoute>} />
+        <Route path="/operator/dispatch" element={<OperatorRoute title="Bus Dispatch" allowed={['admin', 'operator', 'dispatcher']}><DispatchPage /></OperatorRoute>} />
+        <Route path="/operator/routes" element={<OperatorRoute title="Routes" allowed={['admin', 'operator', 'dispatcher']}><RoutesPage /></OperatorRoute>} />
+        <Route path="/operator/traffic" element={<OperatorRoute title="Traffic & Delays"><TrafficDelays /></OperatorRoute>} />
+        <Route path="/operator/analytics" element={<OperatorRoute title="Analytics"><AnalyticsPage /></OperatorRoute>} />
+        <Route path="/operator/settings" element={<OperatorRoute title="Admin Settings" allowed={['admin']}><SettingsPage /></OperatorRoute>} />
+
+        {/* Dispatcher dedicated console */}
+        <Route path="/dispatch" element={<OperatorRoute title="Dispatcher Console" allowed={['admin', 'dispatcher']}><DispatchPage /></OperatorRoute>} />
+        <Route path="/dispatch/live" element={<OperatorRoute title="Live Bus Network" allowed={['admin', 'dispatcher']}><LiveBusNetwork /></OperatorRoute>} />
+        <Route path="/dispatch/routes" element={<OperatorRoute title="Routes" allowed={['admin', 'dispatcher']}><RoutesPage /></OperatorRoute>} />
+
+        {/* Driver mobile-friendly console */}
+        <Route path="/driver" element={<ProtectedRoute allowedRoles={['admin', 'driver']}><DriverDashboard /></ProtectedRoute>} />
+
+        {/* Separate Passenger portal */}
+        <Route path="/passenger" element={<ProtectedRoute allowedRoles={['admin', 'operator', 'dispatcher', 'driver', 'passenger']}><PassengerDashboard /></ProtectedRoute>} />
+
+        <Route path="*" element={<HomeRedirect />} />
+      </Routes>
+    </AuthProvider>
   )
 }

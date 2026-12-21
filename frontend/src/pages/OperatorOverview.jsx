@@ -1,479 +1,284 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
-  Activity, Bus, AlertTriangle, Users, Radio, Clock,
-  TrendingUp, ChevronRight, Zap, MapPin, Send,
-  ArrowUpRight, ArrowDownRight, MoreHorizontal, Navigation,
-  ShieldAlert, Clock3, UserCheck, BarChart3, RouteIcon
+  AlertTriangle, ArrowRight, Bus, CheckCircle2, Clock, RefreshCw,
+  ShieldCheck, Users, Zap,
 } from 'lucide-react'
+import {
+  fetchAlerts, fetchIncidents, fetchLiveBuses, fetchRecommendation,
+  fetchRoutes, fetchRouteStops, fetchStops,
+} from '../api'
+import { ChennaiNetworkMap } from '../components/SimpleCharts'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// KPI SECTION
-// Placeholder values are clearly marked — replace with real API data later.
-// Each card receives: label, value, sub, icon, trend?, variant ('light'|'dark')
-// ─────────────────────────────────────────────────────────────────────────────
-
-// Palette constants (mirrors tailwind.config.js tokens)
-const C = {
-  canvas:      '#F5F2EE',
-  card:        '#FDFCFB',
-  dark:        '#1C1917',
-  dark800:     '#292524',
-  dark700:     '#44403C',
-  dark500:     '#78716C',
-  dark400:     '#A8A29E',
-  dark300:     '#D6D3D1',
-  dark200:     '#E7E5E4',
-  dark100:     '#F5F5F4',
-  accent:      '#E8440A',
-  accentLight: '#FDF1EC',
-  teal:        '#0D9488',
-  tealLight:   '#CCFBF1',
-  green:       '#16A34A',
-  red:         '#DC2626',
-  amber:       '#D97706',
-}
-
-function TrendBadge({ trend }) {
-  if (trend === undefined || trend === null) return null
-  const up = trend >= 0
+function KpiCard({ icon: Icon, label, value, sub, tone = 'blue' }) {
+  const tones = {
+    blue: 'bg-blue-50 text-blue-600',
+    green: 'bg-green-50 text-green-600',
+    amber: 'bg-amber-50 text-amber-600',
+    red: 'bg-red-50 text-red-600',
+  }
   return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: '2px',
-      fontSize: '10px', fontWeight: 700,
-      color: up ? C.green : C.red,
-    }}>
-      {up ? <ArrowUpRight size={10} /> : <ArrowDownRight size={10} />}
-      {Math.abs(trend)}%
-    </span>
-  )
-}
-
-// Light card — warm white surface, thin top accent bar
-function KpiCardLight({ icon: Icon, iconColor, accentColor, label, value, valueColor, sub, trend }) {
-  return (
-    <div style={{
-      background: C.card,
-      border: `1px solid ${C.dark200}`,
-      borderRadius: '12px',
-      padding: '18px 20px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '12px',
-      boxShadow: '0 1px 3px rgba(28,25,23,0.05)',
-      transition: 'box-shadow 0.15s',
-    }}
-      onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 16px rgba(28,25,23,0.09)'}
-      onMouseLeave={e => e.currentTarget.style.boxShadow = '0 1px 3px rgba(28,25,23,0.05)'}
-    >
-      {/* Top row: icon + trend */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{
-          width: '32px', height: '32px', borderRadius: '8px',
-          background: accentColor + '18',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <Icon size={14} strokeWidth={2} style={{ color: accentColor }} />
+    <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div className="flex items-center justify-between mb-3">
+        <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${tones[tone]}`}>
+          <Icon size={18} />
         </div>
-        <TrendBadge trend={trend} />
       </div>
-      {/* Value + label */}
-      <div>
-        <div style={{
-          fontSize: '28px', fontWeight: 900, lineHeight: 1,
-          letterSpacing: '-0.02em',
-          color: valueColor || C.dark,
-        }}>{value}</div>
-        <div style={{
-          fontSize: '9px', fontWeight: 700, textTransform: 'uppercase',
-          letterSpacing: '0.1em', color: C.dark400, marginTop: '5px',
-        }}>{label}</div>
-      </div>
-      {/* Footer */}
-      <div style={{
-        paddingTop: '10px',
-        borderTop: `1px solid ${C.dark100}`,
-        fontSize: '11px', color: C.dark400,
-      }}>{sub}</div>
+      <div className="text-2xl font-bold text-slate-900 tabular-nums">{value}</div>
+      <div className="text-xs font-medium text-slate-600 mt-0.5">{label}</div>
+      {sub && <div className="text-[11px] text-slate-400 mt-1">{sub}</div>}
     </div>
   )
 }
 
-// Dark card — charcoal surface, light text
-function KpiCardDark({ icon: Icon, iconColor, label, value, valueColor, sub, trend }) {
-  return (
-    <div style={{
-      background: C.dark,
-      border: `1px solid ${C.dark800}`,
-      borderRadius: '12px',
-      padding: '18px 20px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '12px',
-      boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
-    }}>
-      {/* Top row: icon + trend */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{
-          width: '32px', height: '32px', borderRadius: '8px',
-          background: 'rgba(255,255,255,0.07)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <Icon size={14} strokeWidth={2} style={{ color: iconColor || 'rgba(255,255,255,0.5)' }} />
-        </div>
-        <TrendBadge trend={trend} />
-      </div>
-      {/* Value + label */}
-      <div>
-        <div style={{
-          fontSize: '28px', fontWeight: 900, lineHeight: 1,
-          letterSpacing: '-0.02em',
-          color: valueColor || '#ffffff',
-        }}>{value}</div>
-        <div style={{
-          fontSize: '9px', fontWeight: 700, textTransform: 'uppercase',
-          letterSpacing: '0.1em', color: C.dark500, marginTop: '5px',
-        }}>{label}</div>
-      </div>
-      {/* Footer */}
-      <div style={{
-        paddingTop: '10px',
-        borderTop: `1px solid ${C.dark800}`,
-        fontSize: '11px', color: C.dark500,
-      }}>{sub}</div>
-    </div>
-  )
-}
+export default function OperatorOverview() {
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [buses, setBuses] = useState([])
+  const [incidents, setIncidents] = useState([])
+  const [alerts, setAlerts] = useState([])
+  const [topRec, setTopRec] = useState(null)
+  const [stops, setStops] = useState([])
+  const [routeLines, setRouteLines] = useState({})
 
-// ── KPI data — PLACEHOLDER values, clearly marked ────────────────────────────
-// TODO: replace each `value` with real API data when connected
-const KPI_PLACEHOLDER = [
-  {
-    id: 'network_health',
-    variant: 'light',
-    icon: Activity,
-    iconColor: C.green,
-    accentColor: C.green,
-    label: 'Network Health',
-    value: '87%',           // TODO: from /api/risk aggregate
-    valueColor: C.green,
-    sub: 'Normal operations',
-    trend: 2,
-  },
-  {
-    id: 'active_buses',
-    variant: 'dark',
-    icon: Bus,
-    iconColor: C.accent,
-    label: 'Active Buses',
-    value: '16',            // TODO: from /api/live-buses count
-    sub: '2 slow · 0 stopped',
-    trend: null,
-  },
-  {
-    id: 'predicted_risks',
-    variant: 'light',
-    icon: AlertTriangle,
-    iconColor: C.red,
-    accentColor: C.red,
-    label: 'Predicted Risks',
-    value: '4',             // TODO: from /api/risk HIGH+CRITICAL count
-    valueColor: C.red,
-    sub: '1 critical · 3 high',
-    trend: -12,
-  },
-  {
-    id: 'passengers_at_risk',
-    variant: 'dark',
-    icon: Users,
-    iconColor: C.accent,
-    label: 'Passengers at Risk',
-    value: '1,240',         // TODO: from /api/alerts affected_passengers sum
-    valueColor: '#F4A07A',
-    sub: 'Across 3 routes',
-    trend: -5,
-  },
-  {
-    id: 'active_incidents',
-    variant: 'light',
-    icon: Radio,
-    iconColor: C.amber,
-    accentColor: C.amber,
-    label: 'Active Incidents',
-    value: '2',             // TODO: from /api/alerts count
-    sub: 'Require attention',
-    trend: null,
-  },
-  {
-    id: 'avg_delay',
-    variant: 'dark',
-    icon: Clock,
-    iconColor: C.teal,
-    label: 'Avg Delay',
-    value: '8 min',         // TODO: from /api/traffic aggregate
-    valueColor: C.tealLight,
-    sub: 'Across network',
-    trend: 3,
-  },
-]
+  const loadAll = async () => {
+    setError('')
+    setLoading(true)
+    try {
+      const [bRes, incRes, alRes, sRes, rRes] = await Promise.all([
+        fetchLiveBuses(),
+        fetchIncidents(),
+        fetchAlerts('2026-09-10'),
+        fetchStops(),
+        fetchRoutes(),
+      ])
+      const liveBuses = bRes.data || []
+      const alertList = alRes.data?.alerts || []
+      setBuses(liveBuses)
+      setIncidents(incRes.data?.incidents || [])
+      setAlerts(alertList)
+      setStops(sRes.data?.stops || [])
 
-function KpiSection() {
-  return (
-    <div style={{
-      display: 'grid',
-      gridTemplateColumns: 'repeat(6, 1fr)',
-      gap: '12px',
-    }}
-      className="kpi-grid"
-    >
-      {KPI_PLACEHOLDER.map(kpi =>
-        kpi.variant === 'dark' ? (
-          <KpiCardDark key={kpi.id} {...kpi} />
-        ) : (
-          <KpiCardLight key={kpi.id} {...kpi} />
+      const rids = rRes.data?.routes || []
+      const lines = {}
+      await Promise.all(
+        rids.map((rid) =>
+          fetchRouteStops(rid).then((res) => { lines[rid] = res.data?.stops || [] }).catch(() => {})
         )
-      )}
-    </div>
-  )
-}
+      )
+      setRouteLines(lines)
 
-// ─── Section card wrapper ─────────────────────────────────────────────────────
-function Panel({ title, badge, icon: Icon, iconClass = 'text-charcoal-400', action, children }) {
+      if (alertList.length > 0) {
+        const recRes = await fetchRecommendation(alertList[0].bus_id, '2026-09-10')
+        setTopRec(recRes.data)
+      } else {
+        setTopRec(null)
+      }
+    } catch (e) {
+      setError(e.response?.data?.detail || e.message || 'Failed to load live dashboard data.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadAll()
+  }, [])
+
+  const totalBuses = buses.length
+  const normalBuses = buses.filter((b) => b.status === 'ON_TIME').length
+  const delayedBuses = buses.filter((b) => b.status !== 'ON_TIME').length
+  const totalAffectedPax = alerts.reduce((s, a) => s + (a.affected_passengers || 0), 0)
+  const openIncidents = incidents.filter((i) => i.status !== 'RESOLVED').length
+
+  const networkStatus =
+    delayedBuses >= 5 || alerts.some((a) => a.risk_level === 'CRITICAL')
+      ? { label: 'Major Disruptions', cls: 'bg-red-50 border-red-200 text-red-700', dot: 'bg-red-600' }
+      : delayedBuses >= 2
+      ? { label: 'Minor Disruptions', cls: 'bg-amber-50 border-amber-200 text-amber-800', dot: 'bg-amber-500' }
+      : { label: 'Healthy', cls: 'bg-green-50 border-green-200 text-green-700', dot: 'bg-green-600' }
+
+  const bestOpt = topRec?.recommended_option
+
   return (
-    <div className="bg-card border border-charcoal-200 rounded-xl shadow-card overflow-hidden">
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-charcoal-100">
-        <div className="flex items-center gap-2">
-          <Icon size={13} strokeWidth={2} className={iconClass} />
-          <span className="card-title">{title}</span>
-          {badge && (
-            <span className="px-1.5 py-0.5 rounded-md bg-charcoal-100 text-charcoal-500 text-[10px] font-bold">{badge}</span>
+    <div className="space-y-6">
+      {/* Header + Network Status */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">Network Overview</h2>
+          <p className="text-sm text-slate-500">Live operational snapshot connected to RippleGuard backend APIs.</p>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border ${networkStatus.cls}`}>
+            <span className={`w-2 h-2 rounded-full ${networkStatus.dot}`} />
+            Network Status: {networkStatus.label}
+          </span>
+          <button
+            onClick={loadAll}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* 6 KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3.5">
+        <KpiCard icon={Bus} label="Active Buses" value={loading ? '…' : totalBuses} sub="Simulated fleet" tone="blue" />
+        <KpiCard icon={CheckCircle2} label="Operating Normally" value={loading ? '…' : normalBuses} sub="≥ 15 km/h" tone="green" />
+        <KpiCard icon={Clock} label="Delayed / Slow" value={loading ? '…' : delayedBuses} sub="Below target speed" tone="amber" />
+        <KpiCard icon={AlertTriangle} label="Problems Predicted" value={loading ? '…' : alerts.length} sub="High/Critical risk" tone="red" />
+        <KpiCard icon={Users} label="Passengers Impacted" value={loading ? '…' : totalAffectedPax} sub="Across affected trips" tone="amber" />
+        <KpiCard icon={ShieldCheck} label="Active Incidents" value={loading ? '…' : openIncidents} sub="Saved in database" tone="blue" />
+      </div>
+
+      {/* Main Decision Row: Problem Predicted + AI Recommended Action */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col">
+          <div className="flex items-center justify-between mb-3">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-red-600">
+              <AlertTriangle size={14} /> Problem Predicted
+            </span>
+            <Link to="/operator/risks" className="text-xs font-semibold text-blue-600 hover:underline">
+              View all risks
+            </Link>
+          </div>
+          {topRec ? (
+            <div className="space-y-3 flex-1">
+              <h3 className="text-base font-bold text-slate-900">
+                Bus {topRec.bus_id} may experience a disruption near {topRec.current_stop || 'corridor stop'}
+              </h3>
+              <p className="text-sm text-slate-600">{topRec.problem}</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
+                <div className="bg-slate-50 rounded-lg p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400 font-semibold">Route</div>
+                  <div className="text-sm font-bold text-slate-900">{topRec.route_id}</div>
+                </div>
+                <div className="bg-slate-50 rounded-lg p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400 font-semibold">Expected Delay</div>
+                  <div className="text-sm font-bold text-red-600">{topRec.delay_before_min ?? '—'} min</div>
+                </div>
+                <div className="bg-slate-50 rounded-lg p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400 font-semibold">Passengers</div>
+                  <div className="text-sm font-bold text-slate-900">{topRec.affected_passengers}</div>
+                </div>
+                <div className="bg-slate-50 rounded-lg p-2.5">
+                  <div className="text-[10px] uppercase text-slate-400 font-semibold">Risk Score</div>
+                  <div className="text-sm font-bold text-amber-600">{topRec.risk_score}/100</div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="text-sm text-slate-500 py-6">No high-risk disruptions detected right now.</div>
           )}
         </div>
-        {action
-          ? <button className="text-[11px] font-semibold text-accent hover:underline flex items-center gap-0.5">{action}<ChevronRight size={11} /></button>
-          : <button className="w-6 h-6 flex items-center justify-center rounded-md hover:bg-charcoal-100 text-charcoal-400 transition-colors"><MoreHorizontal size={13} /></button>
-        }
-      </div>
-      <div className="p-5">{children}</div>
-    </div>
-  )
-}
 
-// ─── Risk level pill ──────────────────────────────────────────────────────────
-function RiskPill({ level }) {
-  const s = {
-    HIGH:     'bg-risk-high-bg text-risk-high border-risk-high/20',
-    MEDIUM:   'bg-risk-medium-bg text-risk-medium border-risk-medium/20',
-    LOW:      'bg-risk-low-bg text-risk-low border-risk-low/20',
-    CRITICAL: 'bg-risk-critical-bg text-risk-critical border-risk-critical/20',
-  }
-  return <span className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border ${s[level] || s.LOW}`}>{level}</span>
-}
-
-// ─── Risk row ─────────────────────────────────────────────────────────────────
-function RiskRow({ bus, route, stop, level, score }) {
-  const dot = { HIGH: 'bg-risk-high', MEDIUM: 'bg-risk-medium', LOW: 'bg-risk-low', CRITICAL: 'bg-risk-critical' }
-  return (
-    <div className="flex items-center gap-3 py-2.5 border-b border-charcoal-100 last:border-0">
-      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot[level] || 'bg-charcoal-300'}`} />
-      <div className="flex-1 min-w-0">
-        <div className="text-[12px] font-semibold text-charcoal-900">
-          Bus {bus} <span className="text-charcoal-400 font-normal">· {route}</span>
-        </div>
-        <div className="text-[10px] text-charcoal-400 flex items-center gap-1 mt-0.5">
-          <MapPin size={8} strokeWidth={2} />{stop}
-        </div>
-      </div>
-      <div className="text-right shrink-0 space-y-0.5">
-        <RiskPill level={level} />
-        <div className="text-[9px] text-charcoal-400 font-mono text-right">{score}/100</div>
-      </div>
-    </div>
-  )
-}
-
-// ─── Bus table row ────────────────────────────────────────────────────────────
-function BusRow({ bus, route, stop, speed, status }) {
-  const s = { ON_TIME: 'text-risk-low', SLOW: 'text-risk-medium', STOPPED: 'text-risk-high' }
-  return (
-    <tr className="border-b border-charcoal-100 hover:bg-charcoal-50/60 transition-colors">
-      <td className="py-2.5 px-4 text-[12px] font-bold text-charcoal-900 font-mono">{bus}</td>
-      <td className="py-2.5 px-4 text-[11px] text-charcoal-500 font-mono">{route}</td>
-      <td className="py-2.5 px-4 text-[12px] text-charcoal-700">{stop}</td>
-      <td className="py-2.5 px-4 text-[11px] font-mono text-charcoal-500">{speed} km/h</td>
-      <td className="py-2.5 px-4">
-        <span className={`text-[11px] font-bold ${s[status] || 'text-charcoal-400'}`}>{status.replace('_', ' ')}</span>
-      </td>
-    </tr>
-  )
-}
-
-// ─── Main ─────────────────────────────────────────────────────────────────────
-export default function OperatorOverview() {
-  return (
-    <div className="space-y-5 animate-fade-in pb-10">
-
-      {/* ── Page header ── */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="section-label">Operations Dashboard</span>
-            <span className="section-label text-charcoal-300">·</span>
-            <span className="section-label text-accent">Demo · 2026-09-10</span>
-          </div>
-          <h2 className="text-[22px] font-black text-charcoal-900 tracking-tight leading-tight">
-            Network Overview
-          </h2>
-        </div>
-        <button className="btn-primary shrink-0">
-          <Zap size={13} strokeWidth={2.5} />
-          Run AI Analysis
-        </button>
-      </div>
-
-      {/* ── KPI Cards ── */}
-      <KpiSection />
-
-      {/* ── Row 1: Predicted Risk + What Should We Do ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-
-        <Panel title="Predicted Service Risk" badge="4 active" icon={AlertTriangle} iconClass="text-risk-high" action="View all">
-          <div>
-            <RiskRow bus="B101" route="R01" stop="Saidapet"  level="HIGH"   score={72} />
-            <RiskRow bus="B103" route="R01" stop="Saidapet"  level="HIGH"   score={68} />
-            <RiskRow bus="B301" route="R03" stop="Guindy"    level="MEDIUM" score={51} />
-            <RiskRow bus="B403" route="R04" stop="Saidapet"  level="MEDIUM" score={48} />
-          </div>
-        </Panel>
-
-        <Panel title="What Should We Do?" badge="AI Powered" icon={Zap} iconClass="text-accent">
-          <div className="space-y-3">
-            {/* AI recommendation highlight */}
-            <div className="rounded-lg border border-accent/20 bg-accent-light p-4">
-              <div className="flex items-center gap-2 mb-2.5">
-                <span className="px-2 py-0.5 rounded-md bg-accent text-white text-[9px] font-black uppercase tracking-wide">AI Recommended</span>
-                <span className="text-[10px] text-charcoal-400 font-mono">Bus B101 · Route R01</span>
-              </div>
-              <p className="text-[13px] font-bold text-charcoal-900 leading-snug">Deploy Bus B302 as alternate coverage</p>
-              <p className="text-[11px] text-charcoal-500 mt-1">ETA 4 min · 6 downstream stops · 89% coverage</p>
-              <div className="flex gap-2 mt-3">
-                <button className="btn-primary text-[11px] px-3 py-1.5">Deploy Now</button>
-                <button className="btn-secondary text-[11px] px-3 py-1.5">View Options</button>
-              </div>
-            </div>
-            <p className="text-[10px] text-charcoal-400 text-center">Placeholder — Ripple Impact Engine not yet connected</p>
-          </div>
-        </Panel>
-      </div>
-
-      {/* ── Row 2: AI Recommendation + Passengers Affected ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-
-        <Panel title="AI Recommendation" icon={TrendingUp} iconClass="text-teal">
-          <div className="flex flex-col items-center justify-center py-8 gap-3">
-            {/* Route motif placeholder */}
-            <div className="flex items-center gap-1">
-              {[...Array(5)].map((_, i) => (
-                <span key={i} className={`rounded-full ${i === 2 ? 'w-3 h-3 bg-accent' : 'w-2 h-2 bg-charcoal-200'}`} />
-              ))}
-            </div>
-            <p className="text-[12px] text-charcoal-400 text-center max-w-[220px] leading-relaxed">
-              AI-generated intervention recommendations will appear here once the Ripple Impact Engine is connected.
-            </p>
-            <span className="px-3 py-1 rounded-full border border-charcoal-200 text-[9px] font-bold uppercase tracking-widest text-charcoal-400">
-              API integration coming soon
+        <div className="bg-white border border-blue-200 rounded-xl p-5 shadow-sm flex flex-col">
+          <div className="flex items-center justify-between mb-3">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-blue-600">
+              <Zap size={14} /> AI Recommended Action
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
+              Ripple Engine
             </span>
           </div>
-        </Panel>
-
-        <Panel title="Passengers Affected" badge="Est. 1,240" icon={Users} iconClass="text-charcoal-500">
-          <div className="space-y-3.5">
-            {[
-              { route: 'R01', stop: 'Saidapet → Guindy',    pax: 480, pct: 78 },
-              { route: 'R03', stop: 'Guindy → Velachery',   pax: 310, pct: 50 },
-              { route: 'R04', stop: 'Saidapet → T Nagar',   pax: 450, pct: 72 },
-            ].map(r => (
-              <div key={r.route} className="flex items-center gap-3">
-                <span className="text-[10px] font-black font-mono text-charcoal-500 w-7 shrink-0">{r.route}</span>
-                <div className="flex-1">
-                  <div className="flex justify-between mb-1.5">
-                    <span className="text-[11px] text-charcoal-600">{r.stop}</span>
-                    <span className="text-[11px] font-bold text-charcoal-900">{r.pax}</span>
-                  </div>
-                  <div className="h-1 bg-charcoal-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-accent rounded-full transition-all" style={{ width: `${r.pct}%` }} />
+          {bestOpt ? (
+            <div className="space-y-3 flex-1 flex flex-col">
+              <h3 className="text-base font-bold text-slate-900">{bestOpt.action_title}</h3>
+              <p className="text-sm text-slate-600">{bestOpt.explanation}</p>
+              <div className="grid grid-cols-3 gap-2.5 pt-1">
+                <div className="bg-green-50 border border-green-100 rounded-lg p-2.5">
+                  <div className="text-[10px] uppercase text-green-700 font-semibold">Delay</div>
+                  <div className="text-sm font-bold text-green-800">
+                    {bestOpt.delay_before_min} → {bestOpt.delay_after_min} min
                   </div>
                 </div>
+                <div className="bg-green-50 border border-green-100 rounded-lg p-2.5">
+                  <div className="text-[10px] uppercase text-green-700 font-semibold">Passengers</div>
+                  <div className="text-sm font-bold text-green-800">
+                    {bestOpt.pax_before} → {bestOpt.pax_after}
+                  </div>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+                  <div className="text-[10px] uppercase text-slate-500 font-semibold">Crowding Risk</div>
+                  <div className="text-sm font-bold text-slate-900">{bestOpt.crowding_risk}</div>
+                </div>
               </div>
-            ))}
-            <p className="text-[10px] text-charcoal-400 pt-1 border-t border-charcoal-100">Placeholder — real passenger data loads from API</p>
-          </div>
-        </Panel>
+              <div className="flex flex-wrap gap-2 mt-auto pt-3">
+                <Link
+                  to="/operator/recommend"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+                >
+                  Review &amp; Approve <ArrowRight size={13} />
+                </Link>
+                <Link
+                  to="/operator/solutions"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200"
+                >
+                  Compare Possible Solutions
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="text-sm text-slate-500 py-6">No intervention needed currently.</div>
+          )}
+        </div>
       </div>
 
-      {/* ── Row 3: Live Bus Network (2/3) + Dispatch (1/3) ── */}
+      {/* Live Map + Recent Incidents */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-
-        {/* Live Bus Network */}
-        <div className="lg:col-span-2 bg-card border border-charcoal-200 rounded-xl shadow-card overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-3.5 border-b border-charcoal-100">
-            <div className="flex items-center gap-2">
-              <Navigation size={13} strokeWidth={2} className="text-charcoal-400" />
-              <span className="card-title">Live Bus Network</span>
-              <span className="px-1.5 py-0.5 rounded-md bg-charcoal-100 text-charcoal-500 text-[10px] font-bold">16 buses</span>
-            </div>
-            <button className="text-[11px] font-semibold text-accent hover:underline flex items-center gap-0.5">
-              View map <ChevronRight size={11} />
-            </button>
+        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-slate-900">Live Bus Network</h3>
+            <Link to="/operator/live" className="text-xs font-semibold text-blue-600 hover:underline">
+              Open interactive map →
+            </Link>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-charcoal-100 bg-charcoal-50/50">
-                  {['Bus ID', 'Route', 'Current Stop', 'Speed', 'Status'].map(h => (
-                    <th key={h} className="text-left py-2.5 px-4 text-[9px] font-bold uppercase tracking-[0.1em] text-charcoal-400">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <BusRow bus="B101" route="R01" stop="Saidapet"  speed={12} status="SLOW"    />
-                <BusRow bus="B102" route="R01" stop="Saidapet"  speed={28} status="ON_TIME" />
-                <BusRow bus="B201" route="R02" stop="Kilpauk"   speed={22} status="ON_TIME" />
-                <BusRow bus="B301" route="R03" stop="Guindy"    speed={8}  status="SLOW"    />
-                <BusRow bus="B401" route="R04" stop="Saidapet"  speed={14} status="SLOW"    />
-                <BusRow bus="B501" route="R05" stop="Koyambedu" speed={20} status="ON_TIME" />
-              </tbody>
-            </table>
-          </div>
-          <div className="px-5 py-3 border-t border-charcoal-100">
-            <button className="w-full text-center text-[11px] font-semibold text-charcoal-400 hover:text-accent transition-colors">
-              Show all 16 buses
-            </button>
-          </div>
+          <ChennaiNetworkMap stops={stops} routeLines={routeLines} buses={buses} heightClass="h-72" />
         </div>
 
-        {/* Dispatch & Comms */}
-        <Panel title="Dispatch & Comms" icon={Send} iconClass="text-charcoal-400">
-          <div className="space-y-3">
-            {[
-              { msg: 'Deploy B302 to cover R01 downstream', time: '2 min ago', type: 'action' },
-              { msg: 'Weather alert: Heavy rain near Guindy', time: '8 min ago', type: 'weather' },
-              { msg: 'B103 speed drop detected on R01', time: '12 min ago', type: 'alert' },
-            ].map((item, i) => (
-              <div key={i} className="flex gap-3">
-                <div className="flex flex-col items-center gap-1 shrink-0 pt-0.5">
-                  <span className={`w-1.5 h-1.5 rounded-full ${item.type === 'action' ? 'bg-accent' : item.type === 'weather' ? 'bg-teal' : 'bg-risk-high'}`} />
-                  {i < 2 && <span className="w-px flex-1 bg-charcoal-100" />}
-                </div>
-                <div className="pb-3 min-w-0">
-                  <p className="text-[12px] text-charcoal-800 font-medium leading-snug">{item.msg}</p>
-                  <p className="text-[10px] text-charcoal-400 mt-0.5">{item.time}</p>
-                </div>
-              </div>
-            ))}
-            <p className="text-[10px] text-charcoal-400 pt-1 border-t border-charcoal-100">Placeholder — real dispatch data loads from API</p>
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-bold text-slate-900">Recent Incidents</h3>
+            <Link to="/operator/dispatch" className="text-xs font-semibold text-blue-600 hover:underline">
+              Dispatch →
+            </Link>
           </div>
-        </Panel>
+          <div className="space-y-3 flex-1 overflow-y-auto max-h-72">
+            {incidents.length === 0 ? (
+              <div className="text-sm text-slate-400 py-6 text-center">No incidents recorded</div>
+            ) : (
+              incidents.slice(0, 6).map((inc) => (
+                <div key={inc.id} className="p-3 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900">{inc.bus_id} · {inc.route_id}</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                      inc.status === 'RESOLVED'
+                        ? 'bg-green-100 text-green-700'
+                        : inc.status === 'DISPATCHED'
+                        ? 'bg-blue-100 text-blue-700'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}>
+                      {inc.status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-snug">{inc.title}</p>
+                  <div className="text-[10px] text-slate-400">
+                    Delay ~{inc.expected_delay_min} min · {inc.affected_passengers} pax
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
       </div>
-
     </div>
   )
 }
