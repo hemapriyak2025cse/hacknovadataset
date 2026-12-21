@@ -3,15 +3,17 @@ ML Risk Prediction API router.
 Exposes the trained RandomForest model via /api/ml/risk/{bus_id}
 Does NOT replace or modify the existing heuristic risk endpoints.
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from datetime import datetime
 
+from app.auth.security import require_roles
 from app.services.gps_service import get_bus
 from app.services.gtfs_service import find_nearest_stop
 from app.services.passenger_service import get_affected_passengers
 
 router = APIRouter(prefix="/ml", tags=["ML Risk Prediction"])
+ml_authorized = require_roles("admin", "operator")
 
 
 def _get_predictor():
@@ -27,7 +29,7 @@ def _get_predictor():
 
 
 @router.get("/risk/{bus_id}")
-def ml_risk(bus_id: str, date: str = "2026-09-10", hour: int = None):
+def ml_risk(bus_id: str, date: str = "2026-09-10", hour: int = None, user: dict = Depends(ml_authorized)):
     """
     ML-based operational service risk prediction for a bus.
 
@@ -81,7 +83,7 @@ def ml_risk(bus_id: str, date: str = "2026-09-10", hour: int = None):
 
 
 @router.get("/risk")
-def ml_risk_all(date: str = "2026-09-10", hour: int = None):
+def ml_risk_all(date: str = "2026-09-10", hour: int = None, user: dict = Depends(ml_authorized)):
     """ML risk prediction for all buses."""
     from app.services.gps_service import get_all_buses
 
@@ -142,7 +144,7 @@ class MLPredictRequest(BaseModel):
 
 
 @router.post("/predict")
-def ml_predict(req: MLPredictRequest):
+def ml_predict(req: MLPredictRequest, user: dict = Depends(ml_authorized)):
     """
     Direct ML prediction with explicit feature input.
     Useful for testing or frontend integration.
